@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import "./globals.css";
 import Image from "next/image";
 import Link from "next/link";
@@ -31,17 +32,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Link>
 
             {/* Navigation */}
-            <nav className="flex items-center gap-1 sm:gap-2">
-              <NavLink href="/">Dashboard</NavLink>
-              <NavLink href="/cards">Cards</NavLink>
-              <NavLink href="/learn">Learn</NavLink>
-              <NavLink href="/practice">Practice</NavLink>
-              <NavLink href="/test">Test</NavLink>
-            </nav>
+            <Suspense fallback={null}>
+              <nav className="flex items-center gap-1 sm:gap-2">
+                <NavLink href="/">Dashboard</NavLink>
+                <NavLink href="/cards">Cards</NavLink>
+                <NavLink href="/learn">Learn</NavLink>
+                <NavLink href="/practice">Practice</NavLink>
+                <NavLink href="/test">Test</NavLink>
+              </nav>
+            </Suspense>
 
             {/* Language Switcher & User */}
             <div className="flex items-center gap-2">
-              <LangSwitcher />
+              <Suspense fallback={null}>
+                <LangSwitcher />
+              </Suspense>
               <UserMenu />
             </div>
           </div>
