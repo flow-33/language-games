@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String        @id @default(cuid())
+  email          String        @unique
+  name           String?
+  passwordHash   String?
+  ttsPreference  String?       // "browser" | "local" | "azure"
+  azureSpeechKey String?       // encrypted user-provided Azure Speech subscription key
+  azureRegion    String?       // e.g. "eastus", "westeurope"
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  sessions    Session[]
+  sources     Source[]
+  decks       Deck[]
+  cards       Card[]
+  testHistory TestHistory[]
+  aiUsage     AiUsage[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AiUsage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String   // "ai_daily" | "tts_chars"
+  periodKey String   // YYYY-MM-DD or YYYY-MM
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, kind, periodKey], name: "user_kind_period")
+  @@index([kind, periodKey])
+}
+
+model Source {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  ref       String?
+  createdAt DateTime @default(now())
+  cards     Card[]
+
+  @@index([userId])
+}
+
+model Deck {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  lang        String
+  description String?
+  createdAt   DateTime @default(now())
+  cards       Card[]
+
+  @@index([userId])
+  @@index([lang])
+  @@unique([userId, name, lang], name: "user_name_lang")
+}
+
+model Card {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lang      String   // e.g., "es", "ar", "hi", "zh", "fr"
+  front     String
+  back      String
+  pos       String?
+  example   String?
+  tags      String   @default("[]") // JSON-encoded array of strings
+
+  sourceId  String?
+  source    Source?  @relation(fields: [sourceId], references: [id])
+  deckId    String?
+  deck      Deck?    @relation(fields: [deckId], references: [id])
+
+  ease      Float    @default(2.5)
+  interval  Int      @default(0)
+  repCount  Int      @default(0)
+  due       DateTime @default(now())
+  suspended Boolean  @default(false)
+
+  // Mastery tracking
+  mastery            Float    @default(0.0)  // 0.0 to 1.0
+  perfectFrontToBack Int     @default(0)   // Count of perfect answers front->back
+  perfectBackToFront Int     @default(0)   // Count of perfect answers back->front
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reviews   ReviewHistory[]
+
+  @@index([userId])
+  @@unique([userId, lang, front, deckId], name: "user_lang_front_deck")
+}
+
+model SynonymCache {
+  id        String   @id @default(cuid())
+  lang      String   // e.g., "es", "ar", "hi", "zh", "fr", "en"
+  word1     String   // Normalized word
+  word2     String   // Normalized word
+  approved  Boolean  @default(true) // true = synonyms, false = not synonyms
+  source    String   @default("gpt") // "wordsapi", "gpt", "manual"
+  createdAt DateTime @default(now())
+
+  @@unique([lang, word1, word2], name: "lang_word1_word2")
+  @@index([lang, word1])
+  @@index([lang, word2])
+}
+
+model ReviewHistory {
+  id        String   @id @default(cuid())
+  cardId    String
+  card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  // Review attempt details
+  attemptNumber Int      // Sequential attempt number (1, 2, 3, ...)
+  grade         Int      // Quality grade (0-5)
+  type          String   // "written-exact", "written-almost", "written-wrong", "mcq-exact", "mcq-almost", "mcq-wrong", "skip"
+  direction     String   // "frontToBack" or "backToFront"
+
+  // State before this review
+  oldEase       Float
+  oldInterval   Int
+  oldRepCount   Int
+  masteryBefore Float   // Mastery before this review (0.0 to 1.0)
+
+  // State after this review
+  newEase       Float
+  newInterval   Int
+  newRepCount   Int
+  masteryAfter  Float   // Mastery after this review (0.0 to 1.0)
+
+  // When this review happened
+  reviewedAt    DateTime @default(now())
+
+  @@index([cardId])
+  @@index([cardId, attemptNumber])
+}
+
+model TestHistory {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Test type and settings
+  testType  String   // "complete-sentence", "comprehension-written", "comprehension-audio", "dialogue"
+  lang      String   // Target language
+  deckIds   String   // JSON array of deck IDs used
+
+  // Test question details
+  question  String   // The question/prompt
+  correctAnswer String // The correct answer
+  userAnswer   String? // User's answer
+  isCorrect    Boolean? // Whether user was correct
+
+  // Mode settings
+  mode      String?  // "easy" or "normal" for complete-sentence, "mcq" or "written" for comprehension
+
+  // Additional context (JSON)
+  metadata  String?  // JSON string with additional data (options, audio URL, etc.)
+
+  // When this test was taken
+  takenAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([testType, lang])
+  @@index([takenAt])
+}

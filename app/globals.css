@@ -1,0 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Sanity check: a small base rule to verify CSS is loading */
+html {
+  scroll-behavior: smooth;
+}
