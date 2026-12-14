@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { canEditDeck, folderPaths, getActiveConnectionFor, getSharedAccess, roleIn } from "@/lib/sharing";
 import { NextResponse } from "next/server";
+import { syncLinkedDecks } from "@/lib/linked-decks";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -108,8 +109,14 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     };
   });
 
+  const mine = await prisma.deck.findMany({
+    where: { userId: user.id, sourceDeckId: { in: decks.map((d) => d.id) } },
+    select: { sourceDeckId: true },
+  });
+
   return NextResponse.json({
     id: conn.id,
+    inMyDecks: mine.map((d) => d.sourceDeckId),
     lang: conn.lang,
     label: conn.label,
     myRole: roleIn(conn, user.id),
@@ -152,41 +159,48 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       return NextResponse.json(deck, { status: 201 });
     }
 
-    // copyDeck: copy a shared deck into my own account (new progress, my own cards).
+    // copyDeck: add a practice copy of a shared deck to my account. It stays linked to the original,
+    // so new cards and corrections show up; my progress is my own.
     const source = await prisma.deck.findFirst({
       where: { id: body.deckId, userId: access.ownerId, lang: access.lang },
-      include: { cards: true },
+      select: { id: true, name: true, folderId: true },
     });
     if (!source || !source.folderId || !access.folders.has(source.folderId)) {
       return NextResponse.json({ error: "Deck not found" }, { status: 404 });
     }
+    const already = await prisma.deck.findFirst({
+      where: { userId: user.id, sourceDeckId: source.id },
+      select: { id: true, name: true },
+    });
+    if (already) {
+      await syncLinkedDecks(user, { force: true });
+      return NextResponse.json({ ok: true, deckId: already.id, name: already.name, already: true });
+    }
+
     const owner = await prisma.user.findUnique({ where: { id: access.ownerId }, select: { name: true, email: true } });
-    const baseName = `${source.name} (from ${owner?.name || owner?.email || "shared"})`;
-    let name = baseName;
+    const ownerName = owner?.name || owner?.email?.split("@")[0] || "Shared";
+    const folderName = `${ownerName} classes`;
+    const folder =
+      (await prisma.folder.findFirst({ where: { userId: user.id, lang: access.lang, name: folderName, parentId: null } })) ??
+      (await prisma.folder.create({ data: { userId: user.id, lang: access.lang, name: folderName } }));
+
+    let name = source.name;
     for (let i = 2; await prisma.deck.findFirst({ where: { userId: user.id, name, lang: access.lang } }); i++) {
-      name = `${baseName} ${i}`;
+      name = `${source.name} (${ownerName}${i > 2 ? ` ${i - 1}` : ""})`;
     }
-    const deck = await prisma.deck.create({ data: { userId: user.id, lang: access.lang, name } });
-    const seen = new Set<string>();
-    const rows = source.cards.filter((c) => (seen.has(c.front) ? false : (seen.add(c.front), true)));
-    for (const c of rows) {
-      await prisma.card.create({
-        data: {
-          userId: user.id,
-          lang: access.lang,
-          deckId: deck.id,
-          front: c.front,
-          back: c.back,
-          pos: c.pos,
-          pronunciation: c.pronunciation,
-          notes: c.notes,
-          example: c.example,
-          exampleTranslation: c.exampleTranslation,
-          tags: c.tags,
-        },
-      });
-    }
-    return NextResponse.json({ ok: true, deckId: deck.id, name, copied: rows.length }, { status: 201 });
+    const deck = await prisma.deck.create({
+      data: {
+        userId: user.id,
+        lang: access.lang,
+        name,
+        folderId: folder.id,
+        sourceDeckId: source.id,
+        sourceConnectionId: params.id,
+      },
+    });
+    await syncLinkedDecks(user, { force: true });
+    const copied = await prisma.card.count({ where: { deckId: deck.id } });
+    return NextResponse.json({ ok: true, deckId: deck.id, name, folder: folderName, copied }, { status: 201 });
   } catch (err: any) {
     if (err?.code === "P2002") {
       return NextResponse.json({ error: "That already exists in this deck." }, { status: 409 });

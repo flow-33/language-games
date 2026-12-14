@@ -38,3 +38,7 @@ export function inviteMessage(opts: {
   ].join("\n");
   return { subject, text };
 }
+
+export function accountLink(req: Request, path: string): string {
+  return `${appOrigin(req)}${BASE_PATH}${path}`;
+}

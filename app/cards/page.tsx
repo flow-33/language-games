@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { folderPaths } from "@/lib/sharing";
+import { syncLinkedDecks } from "@/lib/linked-decks";
 import CardsTable from "@/components/CardsTable";
 import { DeckFilter } from "@/components/DeckFilter";
 import { CardsClient } from "./CardsClient";
@@ -23,6 +24,7 @@ export default async function CardsPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/cards");
 
+  await syncLinkedDecks(user);
   const lang = searchParams?.lang;
   const deckIdParam = searchParams?.deckId;
   const deckIds = deckIdParam ? deckIdParam.split(",").filter(Boolean) : [];

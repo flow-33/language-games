@@ -18,8 +18,8 @@ Copy `.env.example` to `.env` (or configure in your hosting dashboard):
 - `AI_ALLOWED_EMAILS` — Optional comma-separated list of account emails permitted to use server-side AI features (`GEMINI_API_KEY` / `WORDSAPI_KEY`). Leave empty locally to enable for all local users; set to `<your-owner-email>` on public deployments.
 - `AZURE_SPEECH_KEY` & `AZURE_SPEECH_REGION` — Optional server-wide Azure Neural TTS (`ar-EG-SalmaNeural`). Even if unset on the server, any signed-in user can configure their own Azure Speech key & region in **Profile Settings**.
 - `AZURE_TTS_USER_MONTHLY_CHARS` — Monthly char cap per user for server-provided Azure TTS (default: `10000`).
-- `APP_URL` — Optional public origin (e.g. `https://apps.flowfournier.com`) used to build invitation links. Defaults to the request's host.
-- `RESEND_API_KEY` & `INVITE_FROM_EMAIL` — Optional. When both are set, **Classes & sharing** shows "Send from Language Games" to email an invitation through [Resend](https://resend.com). Without them, invitations are shared by copy link or the person's own mail app.
+- `APP_URL` — Optional public origin (e.g. `https://apps.flowfournier.com`) used to build links in emails and invitations. Defaults to the request's host.
+- `RESEND_API_KEY` & `EMAIL_FROM` — Optional email through [Resend](https://resend.com). When both are set: **Forgot password?** emails a 1-hour reset link, new accounts get a confirmation email (7-day link) and a reminder banner until confirmed, and **Classes & sharing** offers "Send from Language Games". Without them, invitations are shared by copy link or the person's own mail app, and password reset is not available. (`INVITE_FROM_EMAIL` is accepted as an older name for `EMAIL_FROM`.)
 - `AZURE_TTS_GLOBAL_MONTHLY_CHARS` — Global monthly char cap across users for server-provided Azure TTS (default: `450000`, below Azure's 500k F0 free tier).
 
 ## 2. Option A: Railway Deployment (SQLite + Persistent `/data` Volume)

@@ -8,6 +8,7 @@ import { LangSwitcher } from "@/components/LangSwitcher";
 import { UserMenu } from "@/components/UserMenu";
 import { withBasePath } from "@/lib/basePath";
 import { AppOnly } from "@/components/AppOnly";
+import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -79,6 +80,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           </div>
         </header>
+
+        <AppOnly>
+          <VerifyEmailBanner />
+        </AppOnly>
 
         <main id="main" className="mx-auto max-w-5xl px-4 sm:px-6 py-4 sm:py-6 pb-28 md:pb-6">
           {children}

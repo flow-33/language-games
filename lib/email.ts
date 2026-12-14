@@ -1,8 +1,13 @@
-// Optional email sending for invitations. Without RESEND_API_KEY and INVITE_FROM_EMAIL set,
-// the app falls back to "copy link" and "open in my email app" (mailto), which need no setup.
+// Optional email sending (password reset, email verification, invitations) through Resend.
+// Needs RESEND_API_KEY and EMAIL_FROM. Without them, invitations fall back to "copy link" and
+// "open in my email app", and password reset / verification are not offered.
+
+function emailFrom(): string | undefined {
+  return process.env.EMAIL_FROM || process.env.INVITE_FROM_EMAIL || undefined;
+}
 
 export function canSendEmail(): boolean {
-  return Boolean(process.env.RESEND_API_KEY && process.env.INVITE_FROM_EMAIL);
+  return Boolean(process.env.RESEND_API_KEY && emailFrom());
 }
 
 export async function sendEmail(opts: {
@@ -20,7 +25,7 @@ export async function sendEmail(opts: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: process.env.INVITE_FROM_EMAIL,
+        from: emailFrom(),
         to: [opts.to],
         subject: opts.subject,
         text: opts.text,

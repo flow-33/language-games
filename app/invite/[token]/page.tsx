@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { langLabel } from "@/lib/langs";
 import { AcceptInvite } from "./AcceptInvite";
+import { isInviteExpired } from "@/lib/sharing";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,17 @@ export default async function InvitePage({ params }: { params: { token: string }
   const user = await getCurrentUser();
 
   const box = "mx-auto max-w-md rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 space-y-4";
+
+  if (conn && isInviteExpired(conn)) {
+    return (
+      <div className={box}>
+        <h1 className="text-lg font-bold">This invitation has expired</h1>
+        <p className="text-sm text-slate-600">
+          Invitation links work for 30 days. Ask the person who invited you to send a new link.
+        </p>
+      </div>
+    );
+  }
 
   if (!conn || conn.status !== "pending") {
     return (

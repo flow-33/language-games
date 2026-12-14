@@ -6,12 +6,13 @@ const LANG_COOKIE = "lg_lang";
 const LANG_CODES = ["es", "ar", "hi", "zh", "fr"];
 const DEFAULT_LANG = "es";
 
-const PUBLIC_PATHS = new Set(["/login", "/favicon.ico", "/logo.svg", "/icon.svg"]);
+const PUBLIC_PATHS = new Set(["/login", "/forgot", "/favicon.ico", "/logo.svg", "/icon.svg"]);
+const PUBLIC_PREFIXES = ["/invite/", "/reset/", "/verify/"];
 // Pages that are not filtered by language, so they never get a ?lang= added.
-const LANG_NEUTRAL_PREFIXES = ["/login", "/invite"];
+const LANG_NEUTRAL_PREFIXES = ["/login", "/forgot", "/invite", "/reset", "/verify"];
 
 function isPublic(pathname: string) {
-  return PUBLIC_PATHS.has(pathname) || pathname.startsWith("/invite/");
+  return PUBLIC_PATHS.has(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 }
 
 export function middleware(req: NextRequest) {

@@ -134,7 +134,9 @@ export default function CardsTable({
   }, [searchParams, cards]);
 
   useEffect(() => {
-    setCards(initialCards);
+    // Keep cards that are waiting to be deleted hidden when the page data refreshes.
+    const hidden = pendingDeleteRef.current?.ids ?? [];
+    setCards(hidden.length ? initialCards.filter((c) => !hidden.includes(c.id)) : initialCards);
     setDirtyIds(new Set());
     setSelectedIds(new Set());
     setVisibleCount(100);
@@ -153,6 +155,76 @@ export default function CardsTable({
     setTimeout(() => {
       setToast((prev) => (prev?.text === text ? null : prev));
     }, 2600);
+  }
+
+  // Deleting waits a few seconds so it can be undone; the request is sent when the time is up,
+  // when another delete starts, or when the page is closed.
+  const UNDO_MS = 8000;
+  const pendingDeleteRef = useRef<{ ids: string[]; cards: Card[]; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; action: () => void } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function offerUndo(text: string, action: () => void) {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndo({ text, action });
+    undoTimerRef.current = setTimeout(() => setUndo(null), UNDO_MS);
+  }
+
+  function sendDelete(ids: string[], keepalive = false) {
+    return fetch(withBasePath("/api/cards"), {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+      keepalive,
+    });
+  }
+
+  function flushPendingDelete(keepalive = false) {
+    const pending = pendingDeleteRef.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingDeleteRef.current = null;
+    sendDelete(pending.ids, keepalive)
+      .then((r) => {
+        if (!r.ok) throw new Error();
+        if (!keepalive) router.refresh();
+      })
+      .catch(() => {
+        if (keepalive) return;
+        setCards((prev) => [...pending.cards, ...prev]);
+        showToast("err", "Couldn't delete; the cards are back");
+      });
+  }
+
+  useEffect(() => {
+    const onHide = () => flushPendingDelete(true);
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      flushPendingDelete(true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function deleteWithUndo(ids: string[]) {
+    flushPendingDelete();
+    const removed = cards.filter((c) => ids.includes(c.id));
+    if (removed.length === 0) return;
+    setCards((prev) => prev.filter((c) => !ids.includes(c.id)));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => next.delete(id));
+      return next;
+    });
+    const timer = setTimeout(() => flushPendingDelete(), UNDO_MS);
+    pendingDeleteRef.current = { ids, cards: removed, timer };
+    offerUndo(`Deleted ${removed.length === 1 ? `"${removed[0].front}"` : `${removed.length} cards`}`, () => {
+      const pending = pendingDeleteRef.current;
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      pendingDeleteRef.current = null;
+      setCards((prev) => [...pending.cards, ...prev]);
+    });
   }
 
   function mastery(c: Card) {
@@ -329,27 +401,8 @@ export default function CardsTable({
     }
   }
 
-  async function deleteCard(cardId: string) {
-    if (!confirm("Delete this card?")) return;
-    setDeleting(cardId);
-    try {
-      const r = await fetch(withBasePath(`/api/cards?id=${encodeURIComponent(cardId)}`), {
-        method: "DELETE",
-      });
-      if (!r.ok) throw new Error("Failed to delete");
-      setCards((prev) => prev.filter((c) => c.id !== cardId));
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(cardId);
-        return next;
-      });
-      showToast("ok", "Card deleted");
-      router.refresh();
-    } catch {
-      showToast("err", "Failed to delete card");
-    } finally {
-      setDeleting(null);
-    }
+  function deleteCard(cardId: string) {
+    deleteWithUndo([cardId]);
   }
 
   async function swapCard(cardId: string) {
@@ -497,10 +550,6 @@ export default function CardsTable({
   async function bulkSwapSelected() {
     if (selectedIds.size === 0) return;
     const selectedCards = cards.filter((c) => selectedIds.has(c.id));
-    if (
-      !confirm(`Swap front and back for ${selectedCards.length} selected card(s)?`)
-    )
-      return;
 
     setBulkBusy(true);
     try {
@@ -524,42 +573,29 @@ export default function CardsTable({
           selectedIds.has(c.id) ? { ...c, front: c.back, back: c.front } : c
         )
       );
-      showToast("ok", `Swapped ${selectedCards.length} card(s)`);
       setSelectedIds(new Set());
+      offerUndo(`Swapped ${selectedCards.length} card(s)`, async () => {
+        const back = selectedCards.map((c) => ({ id: c.id, front: c.front, back: c.back }));
+        const res = await fetch(withBasePath("/api/cards/bulk"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ updates: back }),
+        });
+        if (res.ok) {
+          const orig = new Map(selectedCards.map((c) => [c.id, c]));
+          setCards((prev) => prev.map((c) => (orig.has(c.id) ? { ...c, front: orig.get(c.id)!.front, back: orig.get(c.id)!.back } : c)));
+          router.refresh();
+        } else showToast("err", "Couldn't undo the swap");
+      });
       router.refresh();
     } finally {
       setBulkBusy(false);
     }
   }
 
-  async function bulkDeleteSelected() {
+  function bulkDeleteSelected() {
     if (selectedIds.size === 0) return;
-    if (
-      !confirm(
-        `Permanently delete ${selectedIds.size} selected card(s)? This cannot be undone.`
-      )
-    )
-      return;
-
-    setBulkBusy(true);
-    try {
-      const ids = Array.from(selectedIds);
-      const r = await fetch(withBasePath("/api/cards"), {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids }),
-      });
-      if (!r.ok) {
-        showToast("err", "Failed to delete selected cards.");
-        return;
-      }
-      setCards((prev) => prev.filter((c) => !selectedIds.has(c.id)));
-      showToast("ok", `Deleted ${ids.length} card(s)`);
-      setSelectedIds(new Set());
-      router.refresh();
-    } finally {
-      setBulkBusy(false);
-    }
+    deleteWithUndo(Array.from(selectedIds));
   }
 
   return (
@@ -1128,6 +1164,25 @@ export default function CardsTable({
           </tbody>
         </table>
       </div>
+
+      {undo && (
+        <div
+          role="status"
+          className="fixed z-40 left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 flex items-center gap-4 rounded-xl bg-slate-900 text-white pl-4 pr-2 py-2 shadow-xl text-sm max-w-[calc(100vw-2rem)]"
+        >
+          <span className="truncate">{undo.text}</span>
+          <button
+            type="button"
+            className="rounded-lg px-3 py-1.5 font-semibold text-amber-300 hover:bg-white/10 min-h-[36px]"
+            onClick={() => {
+              undo.action();
+              setUndo(null);
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
 
       {/* Pagination Footer */}
       {sortedCards.length > visibleCount && (
