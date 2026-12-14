@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createSession, verifyPassword } from "@/lib/auth";
+import { hit, loginLimits, reset, retryAfter, tooMany } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +21,14 @@ export async function POST(req: Request) {
     }
 
     const email = parsed.data.email.toLowerCase();
+    const limits = loginLimits(req, email);
+    const wait = retryAfter(limits);
+    if (wait > 0) return tooMany(wait);
+
     const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user) {
+      hit(limits);
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }
@@ -42,12 +48,14 @@ export async function POST(req: Request) {
 
     const valid = verifyPassword(parsed.data.password, user.passwordHash);
     if (!valid) {
+      hit(limits);
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }
       );
     }
 
+    reset([`login:email:${email}`]);
     await createSession(user.id);
     return NextResponse.json({
       user: { id: user.id, email: user.email, name: user.name },

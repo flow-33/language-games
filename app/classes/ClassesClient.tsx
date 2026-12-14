@@ -46,6 +46,8 @@ type Connection = {
   other: { name: string | null; email: string } | null;
   inviteUrl: string | null;
   emailedAt: string | null;
+  expiresAt: string | null;
+  expired: boolean;
   myShares: Share[];
   sharedWithMeCount: number;
 };
@@ -638,9 +640,12 @@ function ConnectionCard({
             {c.myRole === "student" ? <School className="w-4 h-4 text-indigo-500" /> : <GraduationCap className="w-4 h-4 text-emerald-600" />}
             <span className="truncate">{personName(c)}</span>
             <span className="text-[11px] rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{theirRole}</span>
-            {c.status === "pending" && (
-              <span className="text-[11px] rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">Invitation pending</span>
-            )}
+            {c.status === "pending" &&
+              (c.expired ? (
+                <span className="text-[11px] rounded-full bg-red-100 px-2 py-0.5 text-red-800">Invitation expired</span>
+              ) : (
+                <span className="text-[11px] rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">Invitation pending</span>
+              ))}
           </div>
           <div className="text-xs text-slate-500 truncate">{c.other?.email || c.inviteEmail}</div>
         </div>
@@ -653,10 +658,28 @@ function ConnectionCard({
         </div>
       </div>
 
-      {c.status === "pending" && c.iAmInviter && c.inviteUrl && (
+      {c.status === "pending" && c.iAmInviter && c.expired && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <p className="text-xs text-slate-500">This link expired after 30 days. Make a new one to send again.</p>
+          <button
+            className={btnPrimary}
+            onClick={() =>
+              run(
+                () => api("/api/connections", { method: "PATCH", body: JSON.stringify({ id: c.id, action: "renew" }) }),
+                "New invitation link ready. It works for 30 days."
+              )
+            }
+          >
+            Make a new link
+          </button>
+        </div>
+      )}
+
+      {c.status === "pending" && c.iAmInviter && c.inviteUrl && !c.expired && (
         <div className="mt-3 grid gap-2">
           <p className="text-xs text-slate-500">
             Send this invitation yourself. When they accept, they see only the folders ticked below.
+            {c.expiresAt && ` The link works until ${new Date(c.expiresAt).toLocaleDateString()}.`}
           </p>
           <div className="flex flex-wrap gap-2">
             <button

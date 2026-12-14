@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, toSafeUserProfile } from "@/lib/auth";
+import { canSendEmail } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +20,17 @@ export async function GET() {
       ttsPreference: true,
       azureSpeechKey: true,
       azureRegion: true,
+      emailVerifiedAt: true,
     },
   });
 
   return NextResponse.json({
-    user: dbUser ? toSafeUserProfile(dbUser) : null,
+    user: dbUser
+      ? {
+          ...toSafeUserProfile(dbUser),
+          emailVerified: Boolean(dbUser.emailVerifiedAt),
+          emailEnabled: canSendEmail(),
+        }
+      : null,
   });
 }

@@ -2,7 +2,14 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { canSendEmail } from "@/lib/email";
 import { inviteUrl } from "@/lib/invite";
-import { newInviteToken, otherPartyId, roleIn } from "@/lib/sharing";
+import {
+  inviteExpiresAt,
+  isInviteExpired,
+  newInviteExpiry,
+  newInviteToken,
+  otherPartyId,
+  roleIn,
+} from "@/lib/sharing";
 import { LANG_CODES } from "@/lib/langs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -19,7 +26,7 @@ const createSchema = z.object({
 const patchSchema = z.object({
   id: z.string().optional(),
   token: z.string().optional(),
-  action: z.enum(["accept", "decline", "revoke", "rename"]),
+  action: z.enum(["accept", "decline", "revoke", "rename", "renew"]),
   label: z.string().trim().max(80).optional(),
 });
 
@@ -57,7 +64,8 @@ export async function GET(req: Request) {
   for (const c of rows) {
     const myRole = roleIn(c, user.id);
     if (!myRole) {
-      // An invitation sent to my email that I haven't answered yet.
+      // An invitation sent to my email that I haven't answered yet (expired ones are hidden).
+      if (isInviteExpired(c)) continue;
       const inviter = c.invitedBy === "student" ? c.student : c.teacher;
       incoming.push({
         id: c.id,
@@ -82,6 +90,8 @@ export async function GET(req: Request) {
       iAmInviter,
       other: other ? { name: other.name, email: other.email } : null,
       inviteUrl: c.status === "pending" && iAmInviter ? inviteUrl(req, c.token) : null,
+      expiresAt: c.status === "pending" ? inviteExpiresAt(c).toISOString() : null,
+      expired: isInviteExpired(c),
       emailedAt: c.emailedAt,
       acceptedAt: c.acceptedAt,
       createdAt: c.createdAt,
@@ -129,6 +139,7 @@ export async function POST(req: Request) {
       label: parsed.data.label || null,
       lang,
       token: newInviteToken(),
+      expiresAt: newInviteExpiry(),
     },
   });
   return NextResponse.json({ id: conn.id, inviteUrl: inviteUrl(req, conn.token) }, { status: 201 });
@@ -159,6 +170,12 @@ export async function PATCH(req: Request) {
     if (myRole) {
       return NextResponse.json({ error: "You sent this invitation; the other person accepts it." }, { status: 400 });
     }
+    if (isInviteExpired(conn)) {
+      return NextResponse.json(
+        { error: "This invitation has expired. Ask for a new link." },
+        { status: 410 }
+      );
+    }
     // The invitation link itself is proof enough; without it, the account email must match.
     if (!token && !addressedToMe) {
       return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
@@ -183,6 +200,18 @@ export async function PATCH(req: Request) {
       prisma.connection.update({ where: { id: conn.id }, data: { status: "revoked" } }),
     ]);
     return NextResponse.json({ ok: true });
+  }
+
+  if (action === "renew") {
+    // A fresh link and another 30 days; the old link stops working.
+    if (conn.status !== "pending" || conn.invitedBy !== myRole) {
+      return NextResponse.json({ error: "Only an open invitation you sent can be renewed." }, { status: 400 });
+    }
+    const updated = await prisma.connection.update({
+      where: { id: conn.id },
+      data: { token: newInviteToken(), expiresAt: newInviteExpiry() },
+    });
+    return NextResponse.json({ ok: true, inviteUrl: inviteUrl(req, updated.token) });
   }
 
   // rename

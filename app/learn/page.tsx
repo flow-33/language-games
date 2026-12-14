@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { folderPaths } from "@/lib/sharing";
+import { syncLinkedDecks } from "@/lib/linked-decks";
 import { LearnClient } from "@/components/learn/LearnClient";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export default async function LearnPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/learn");
 
+  await syncLinkedDecks(user);
   const lang = searchParams?.lang;
   const deckIdParam = searchParams?.deckId;
   const deckIds = deckIdParam ? deckIdParam.split(",").filter(Boolean) : [];

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createSession, hashPassword } from "@/lib/auth";
+import { sendVerificationEmail } from "@/lib/account-emails";
+import { emailLimits, hit, retryAfter, tooMany } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,10 @@ export async function POST(req: Request) {
     }
 
     const email = parsed.data.email.toLowerCase();
+    const limits = emailLimits(req, "register");
+    const wait = retryAfter(limits);
+    if (wait > 0) return tooMany(wait);
+    hit(limits);
     const passwordHash = hashPassword(parsed.data.password);
     const name = parsed.data.name?.trim() || undefined;
 
@@ -63,6 +69,8 @@ export async function POST(req: Request) {
     });
 
     await createSession(createdUser.id);
+    // Best effort: confirm the address when email sending is set up.
+    await sendVerificationEmail(req, createdUser).catch(() => null);
     return NextResponse.json({ user: createdUser, claimed: false }, { status: 201 });
   } catch (err) {
     console.error("[auth/register] Error:", err);

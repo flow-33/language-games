@@ -33,6 +33,7 @@ type SharedFolder = {
 };
 type Payload = {
   id: string;
+  inMyDecks: string[];
   lang: string;
   label: string | null;
   myRole: "student" | "teacher";
@@ -144,15 +145,27 @@ export function SharedClient({ connectionId }: { connectionId: string }) {
                   {open && (
                     <div className="border-t border-slate-100 px-3 pb-3">
                       <div className="flex flex-wrap gap-2 py-2">
-                        <button
-                          className={`${btn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
-                          onClick={async () => {
-                            const r = await call("POST", { action: "copyDeck", deckId: d.id });
-                            if (r) setNotice(`Copied ${r.copied} cards to your deck "${r.name}".`);
-                          }}
-                        >
-                          <Copy className="w-4 h-4" /> Copy to my decks
-                        </button>
+                        {data.inMyDecks.includes(d.id) ? (
+                          <Link
+                            href={`/practice?lang=${data.lang}`}
+                            className={`${btn} border border-emerald-200 bg-emerald-50 text-emerald-800`}
+                          >
+                            <Check className="w-4 h-4" /> In your decks · Practise
+                          </Link>
+                        ) : (
+                          <button
+                            className={`${btn} bg-slate-900 text-white hover:bg-slate-800`}
+                            onClick={async () => {
+                              const r = await call("POST", { action: "copyDeck", deckId: d.id });
+                              if (r)
+                                setNotice(
+                                  `Added "${r.name}" (${r.copied ?? d.cards.length} cards) to your folder "${r.folder ?? `${ownerName} classes`}". New cards and corrections from ${ownerName} appear there automatically; your progress stays yours.`
+                                );
+                            }}
+                          >
+                            <Copy className="w-4 h-4" /> Practise this deck
+                          </button>
+                        )}
                       </div>
                       <ul className="divide-y divide-slate-100">
                         {d.cards.map((c) => (

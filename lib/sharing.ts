@@ -5,6 +5,21 @@ import type { AuthUser } from "@/lib/auth";
 export type ConnectionRole = "student" | "teacher";
 export type Permission = "view" | "edit";
 
+export const INVITE_TTL_DAYS = 30;
+
+export function newInviteExpiry(): Date {
+  return new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
+}
+
+/** When an invitation link stops working. Older invitations without a date count from creation. */
+export function inviteExpiresAt(conn: { expiresAt: Date | null; createdAt: Date }): Date {
+  return conn.expiresAt ?? new Date(conn.createdAt.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
+}
+
+export function isInviteExpired(conn: { expiresAt: Date | null; createdAt: Date; status: string }): boolean {
+  return conn.status === "pending" && inviteExpiresAt(conn).getTime() < Date.now();
+}
+
 export function newInviteToken(): string {
   return crypto.randomBytes(24).toString("base64url");
 }

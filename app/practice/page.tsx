@@ -8,6 +8,8 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { MotionCard } from "@/components/MotionPrimitives";
 import { withBasePath } from "@/lib/basePath";
 import { FolderPicks } from "@/components/FolderPicks";
+import { SessionSummary, SessionEntry } from "@/components/SessionSummary";
+import Link from "next/link";
 
 type Card = {
   id: string;
@@ -61,6 +63,8 @@ export default function Practice() {
   const searchParams = useSearchParams();
   const selectedLang = searchParams.get("lang") || "es";
   const [loading, setLoading] = useState<boolean>(true);
+  const [sessionLog, setSessionLog] = useState<SessionEntry[]>([]);
+  const [showSummary, setShowSummary] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const startingRepCountRef = useRef<number>(0); // Track starting repCount for attempt numbering
 
@@ -325,6 +329,7 @@ export default function Practice() {
 
   async function grade(q: Quality, type: "written-exact" | "written-almost" | "written-wrong" | "mcq-exact" | "mcq-almost" | "mcq-wrong" | "skip") {
     if (!card) return;
+    setSessionLog((log) => [...log, { cardId: card.id, front: card.front, back: card.back, lang: card.lang, type }]);
     // Calculate impact before grading
     const impact = calculateSM2(
       { ease: card.ease, interval: card.interval, repCount: card.repCount },
@@ -767,6 +772,22 @@ export default function Practice() {
     );
   }
 
+  const restartSession = () => {
+    setSessionLog([]);
+    setShowSummary(false);
+  };
+
+  if (showSummary && sessionLog.length > 0) {
+    return (
+      <SessionSummary
+        entries={sessionLog}
+        onContinue={card ? () => setShowSummary(false) : undefined}
+        onRestart={restartSession}
+        onClose={card ? () => setShowSummary(false) : undefined}
+      />
+    );
+  }
+
   if (!card) {
     const LANG_MAP: Record<string, string> = { es: "Spanish", ar: "Arabic", hi: "Hindi", zh: "Chinese", fr: "French" };
     const langName = LANG_MAP[selectedLang] || selectedLang;
@@ -792,15 +813,17 @@ export default function Practice() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <a href="/add" className="inline-flex rounded-md bg-slate-900 text-white px-4 py-2 text-sm hover:bg-slate-800 font-medium">
+            <Link href={`/cards?lang=${selectedLang}`} className="inline-flex rounded-md bg-slate-900 text-white px-4 py-2 text-sm hover:bg-slate-800 font-medium">
               Add cards
-            </a>
+            </Link>
           </div>
         </div>
       );
     }
 
     return (
+      <div className="grid gap-4">
+      {sessionLog.length > 0 && <SessionSummary entries={sessionLog} onRestart={restartSession} />}
       <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200 grid gap-4">
         <div className="grid gap-2">
           <div className="text-lg font-medium">You've completed all due cards in {langName}! 🎉</div>
@@ -813,13 +836,14 @@ export default function Practice() {
           >
             Study again
           </button>
-          <a href="/add" className="inline-flex rounded-md border border-slate-300 bg-white text-slate-700 px-4 py-2 text-sm hover:bg-slate-50 font-medium">
+          <Link href={`/cards?lang=${selectedLang}`} className="inline-flex rounded-md border border-slate-300 bg-white text-slate-700 px-4 py-2 text-sm hover:bg-slate-50 font-medium">
             Add cards
-          </a>
+          </Link>
         </div>
         <div className="text-xs text-slate-500 pt-2 border-t border-slate-200">
           Tip: You can also select different sets above to practice other cards.
         </div>
+      </div>
       </div>
     );
   }
@@ -971,7 +995,18 @@ export default function Practice() {
     <div className="grid gap-4">
       {/* Practice settings card */}
       <MotionCard className="rounded-2xl bg-white/90 p-4 ring-1 ring-slate-100 shadow-sm grid gap-3">
-        <div className="text-sm font-medium text-slate-700">Practice settings</div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-sm font-medium text-slate-700">Practice settings</div>
+          {sessionLog.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowSummary(true)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 min-h-[36px]"
+            >
+              End session ({sessionLog.length})
+            </button>
+          )}
+        </div>
         
         {/* Top row: Tags and Direction */}
         <div className="flex items-center justify-between gap-3 flex-wrap">

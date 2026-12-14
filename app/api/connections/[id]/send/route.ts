@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { sendEmail, canSendEmail } from "@/lib/email";
 import { inviteMessage, inviteUrl } from "@/lib/invite";
-import { roleIn } from "@/lib/sharing";
+import { isInviteExpired, roleIn } from "@/lib/sharing";
 import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +18,9 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const conn = await prisma.connection.findUnique({ where: { id: params.id } });
   if (!conn || conn.status !== "pending" || roleIn(conn, user.id) !== conn.invitedBy) {
     return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+  }
+  if (isInviteExpired(conn)) {
+    return NextResponse.json({ error: "This invitation has expired. Make a new link first." }, { status: 410 });
   }
 
   const { subject, text } = inviteMessage({

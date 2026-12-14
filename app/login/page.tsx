@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, User, ArrowRight, Loader2, AlertCircle } from "lucide-react";
 import { BASE_PATH, withBasePath } from "@/lib/basePath";
@@ -184,6 +185,13 @@ function LoginForm() {
                 className="w-full rounded-xl border border-slate-300 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500"
               />
             </div>
+            {tab === "login" && (
+              <div className="mt-1.5 text-right">
+                <Link href="/forgot" className="text-xs font-medium text-blue-600 hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
           </div>
 
           <button

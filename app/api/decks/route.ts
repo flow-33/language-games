@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { folderPaths } from "@/lib/sharing";
+import { syncLinkedDecks } from "@/lib/linked-decks";
 
 async function ownsFolder(userId: string, folderId: string, lang: string) {
   const f = await prisma.folder.findFirst({ where: { id: folderId, userId }, select: { lang: true } });
@@ -33,6 +34,7 @@ export async function GET(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  await syncLinkedDecks(user);
   const url = new URL(req.url);
   const lang = url.searchParams.get("lang");
   const decks = await prisma.deck.findMany({
@@ -43,6 +45,7 @@ export async function GET(req: Request) {
       name: true,
       lang: true,
       folderId: true,
+      sourceDeckId: true,
       _count: {
         select: {
           cards: {
@@ -65,6 +68,7 @@ export async function GET(req: Request) {
     lang: deck.lang,
     folderId: deck.folderId,
     folderPath: deck.folderId ? paths.get(deck.folderId) ?? null : null,
+    linked: Boolean(deck.sourceDeckId),
     cardCount: deck._count.cards,
   }));
 

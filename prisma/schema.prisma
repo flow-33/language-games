@@ -12,6 +12,7 @@ model User {
   email          String        @unique
   name           String?
   passwordHash   String?
+  emailVerifiedAt DateTime?
   ttsPreference  String?       // "browser" | "local" | "azure"
   azureSpeechKey String?       // encrypted user-provided Azure Speech subscription key
   azureRegion    String?       // e.g. "eastus", "westeurope"
@@ -19,6 +20,7 @@ model User {
   updatedAt      DateTime      @updatedAt
 
   sessions    Session[]
+  authTokens  AuthToken[]
   sources     Source[]
   decks       Deck[]
   cards       Card[]
@@ -41,6 +43,20 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+// One-time links for password reset and email verification (only the hash is stored).
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String    // "reset" | "verify"
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, kind])
 }
 
 model AiUsage {
@@ -77,12 +93,16 @@ model Deck {
   description String?
   folderId    String?
   folder      Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  // A practice copy of a deck someone shared with me; kept in sync with the original.
+  sourceDeckId       String?
+  sourceConnectionId String?
   createdAt   DateTime @default(now())
   cards       Card[]
 
   @@index([userId])
   @@index([lang])
   @@index([folderId])
+  @@index([sourceDeckId])
   @@unique([userId, name, lang], name: "user_name_lang")
 }
 
@@ -119,6 +139,7 @@ model Connection {
   status      String    @default("pending") // pending | active | declined | revoked
   token       String    @unique
   emailedAt   DateTime?
+  expiresAt   DateTime? // invitation links stop working after this (30 days)
   acceptedAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
