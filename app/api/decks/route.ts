@@ -2,6 +2,12 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { folderPaths } from "@/lib/sharing";
+
+async function ownsFolder(userId: string, folderId: string, lang: string) {
+  const f = await prisma.folder.findFirst({ where: { id: folderId, userId }, select: { lang: true } });
+  return Boolean(f && f.lang === lang);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +17,7 @@ const createDeckSchema = z.object({
   name: z.string().trim().min(1, "Deck name is required").max(120),
   lang: LANG_ENUM,
   description: z.string().optional(),
+  folderId: z.string().nullable().optional(),
 });
 
 const patchDeckSchema = z.object({
@@ -18,6 +25,7 @@ const patchDeckSchema = z.object({
   name: z.string().trim().min(1, "Deck name cannot be empty").max(120).optional(),
   lang: LANG_ENUM.optional(),
   description: z.string().nullable().optional(),
+  folderId: z.string().nullable().optional(),
 });
 
 // Lists decks for the authenticated user. Optional filters: lang
@@ -34,6 +42,7 @@ export async function GET(req: Request) {
       id: true,
       name: true,
       lang: true,
+      folderId: true,
       _count: {
         select: {
           cards: {
@@ -44,10 +53,18 @@ export async function GET(req: Request) {
     },
   });
 
+  const folders = await prisma.folder.findMany({
+    where: { userId: user.id, ...(lang ? { lang } : {}) },
+    select: { id: true, name: true, parentId: true },
+  });
+  const paths = folderPaths(folders);
+
   const decksWithCount = decks.map((deck) => ({
     id: deck.id,
     name: deck.name,
     lang: deck.lang,
+    folderId: deck.folderId,
+    folderPath: deck.folderId ? paths.get(deck.folderId) ?? null : null,
     cardCount: deck._count.cards,
   }));
 
@@ -69,9 +86,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const { name, lang, description } = parsed.data;
+    const { name, lang, description, folderId } = parsed.data;
+    if (folderId && !(await ownsFolder(user.id, folderId, lang))) {
+      return NextResponse.json({ error: "Folder not found for this language" }, { status: 404 });
+    }
     const deck = await prisma.deck.create({
-      data: { userId: user.id, name, lang, description },
+      data: { userId: user.id, name, lang, description, folderId: folderId || null },
     });
 
     return NextResponse.json(
@@ -104,8 +124,8 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const { id, name, lang, description } = parsed.data;
-    if (name === undefined && lang === undefined && description === undefined) {
+    const { id, name, lang, description, folderId } = parsed.data;
+    if (name === undefined && lang === undefined && description === undefined && folderId === undefined) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
 
@@ -116,7 +136,14 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Deck not found" }, { status: 404 });
     }
 
-    const data: { name?: string; lang?: string; description?: string | null } = {};
+    if (folderId && !(await ownsFolder(user.id, folderId, lang ?? existing.lang))) {
+      return NextResponse.json({ error: "Folder not found for this language" }, { status: 404 });
+    }
+
+    const data: { name?: string; lang?: string; description?: string | null; folderId?: string | null } = {};
+    if (folderId !== undefined) data.folderId = folderId;
+    // Changing a deck's language takes it out of its (single-language) folder.
+    if (lang !== undefined && lang !== existing.lang && folderId === undefined) data.folderId = null;
     if (name !== undefined) data.name = name;
     if (lang !== undefined) data.lang = lang;
     if (description !== undefined) data.description = description;
@@ -144,6 +171,7 @@ export async function PATCH(req: Request) {
       name: updated.name,
       lang: updated.lang,
       description: updated.description,
+      folderId: updated.folderId,
       cardCount,
     });
   } catch (err: any) {

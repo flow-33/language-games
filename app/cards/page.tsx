@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { folderPaths } from "@/lib/sharing";
 import CardsTable from "@/components/CardsTable";
 import { DeckFilter } from "@/components/DeckFilter";
 import { CardsClient } from "./CardsClient";
@@ -33,20 +34,30 @@ export default async function CardsPage({
       id: true,
       name: true,
       lang: true,
+      folderId: true,
       _count: { select: { cards: true } },
     },
   });
+
+  const folderRows = await prisma.folder.findMany({
+    where: { userId: user.id, ...(lang ? { lang } : {}) },
+    select: { id: true, name: true, parentId: true },
+  });
+  const paths = folderPaths(folderRows);
 
   const decks = decksRaw.map((d) => ({
     id: d.id,
     name: d.name,
     lang: d.lang,
+    folderPath: d.folderId ? paths.get(d.folderId) ?? null : null,
     cardCount: d._count.cards,
   }));
 
   const where: any = { userId: user.id };
   if (lang) where.lang = lang;
-  if (deckIds.length > 0) where.deckId = { in: deckIds };
+  // Ignore deck filters that belong to another language (e.g. after switching language).
+  const validDeckIds = deckIds.filter((id) => decks.some((d) => d.id === id));
+  if (validDeckIds.length > 0) where.deckId = { in: validDeckIds };
 
   const cards = await prisma.card.findMany({
     where,
@@ -64,6 +75,8 @@ export default async function CardsPage({
       mastery: true,
       perfectFrontToBack: true,
       perfectBackToFront: true,
+      pos: true,
+      pronunciation: true,
     },
   });
 

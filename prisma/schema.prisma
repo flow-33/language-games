@@ -24,6 +24,11 @@ model User {
   cards       Card[]
   testHistory TestHistory[]
   aiUsage     AiUsage[]
+  folders     Folder[]
+
+  // Teacher / student connections. Either side can send the invitation.
+  connectionsAsStudent Connection[] @relation("ConnectionStudent")
+  connectionsAsTeacher Connection[] @relation("ConnectionTeacher")
 }
 
 model Session {
@@ -70,12 +75,73 @@ model Deck {
   name        String
   lang        String
   description String?
+  folderId    String?
+  folder      Folder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   cards       Card[]
 
   @@index([userId])
   @@index([lang])
+  @@index([folderId])
   @@unique([userId, name, lang], name: "user_name_lang")
+}
+
+// Folders group decks (lessons) and can be nested: e.g. "Adam classes" > "Week 3" > decks.
+// Folders are what gets shared with a teacher or a student.
+model Folder {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  lang      String
+  parentId  String?
+  parent    Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Folder[] @relation("FolderTree")
+  decks     Deck[]
+  shares    FolderShare[]
+  createdAt DateTime @default(now())
+
+  @@index([userId, lang])
+  @@index([parentId])
+}
+
+// A two-way link between a student and a teacher for one language.
+model Connection {
+  id          String    @id @default(cuid())
+  studentId   String?
+  student     User?     @relation("ConnectionStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  teacherId   String?
+  teacher     User?     @relation("ConnectionTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  invitedBy   String    // "student" | "teacher": which side sent the invitation
+  inviteEmail String    // email of the person invited
+  label       String?   // the inviter's name for this link, e.g. "Adam classes"
+  lang        String
+  status      String    @default("pending") // pending | active | declined | revoked
+  token       String    @unique
+  emailedAt   DateTime?
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  shares      FolderShare[]
+
+  @@index([studentId])
+  @@index([teacherId])
+  @@index([inviteEmail])
+}
+
+// A folder (with its subfolders and decks) shared over a connection with the other person.
+model FolderShare {
+  id           String     @id @default(cuid())
+  connectionId String
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  folderId     String
+  folder       Folder     @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  permission   String     @default("view") // "view" | "edit" (edit: may add and change cards)
+  showProgress Boolean    @default(false)  // may see mastery and review progress
+  createdAt    DateTime   @default(now())
+
+  @@unique([connectionId, folderId], name: "connection_folder")
+  @@index([folderId])
 }
 
 model Card {
@@ -85,8 +151,11 @@ model Card {
   lang      String   // e.g., "es", "ar", "hi", "zh", "fr"
   front     String
   back      String
-  pos       String?
+  pos       String?  // noun | verb | adjective | adverb | expression | ...
   example   String?
+  exampleTranslation String?
+  pronunciation String? // transliteration / pinyin / romanization
+  notes     String?  // forms: plural, gender, conjugation, register
   tags      String   @default("[]") // JSON-encoded array of strings
 
   sourceId  String?

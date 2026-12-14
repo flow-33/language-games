@@ -6,6 +6,7 @@ import { CheckCircle2, XCircle, Search, Plus, ChevronDown, ChevronUp, AlertTrian
 import { PronunciationButton } from "@/components/PronunciationButton";
 import { MotionCard } from "@/components/MotionPrimitives";
 import { withBasePath } from "@/lib/basePath";
+import { FolderPicks } from "@/components/FolderPicks";
 
 // Audio player component for comprehension-audio tests
 function AudioPlayer({ text, lang }: { text: string; lang: string }) {
@@ -284,7 +285,7 @@ export default function Test() {
   const [mode, setMode] = useState<"easy" | "normal">("normal"); // For complete-sentence
   const [comprehensionMode, setComprehensionMode] = useState<"mcq" | "written">("written"); // For comprehension
   const [questionCount, setQuestionCount] = useState<5 | 10 | 20>(10);
-  const [decks, setDecks] = useState<{ id: string; name: string; lang: string; cardCount: number }[]>([]);
+  const [decks, setDecks] = useState<{ id: string; name: string; lang: string; cardCount: number; folderPath?: string | null }[]>([]);
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
   const [selectedAllSets, setSelectedAllSets] = useState<boolean>(true);
   const [deckSearch, setDeckSearch] = useState<string>("");
@@ -325,6 +326,7 @@ export default function Test() {
         id: deck.id,
         name: deck.name,
         lang: deck.lang,
+        folderPath: deck.folderPath ?? null,
         cardCount: typeof deck.cardCount === 'number' ? deck.cardCount : (deck._count?.cards ?? 0),
       }));
       console.log("[test] Loaded decks with counts:", filteredDecks);
@@ -914,7 +916,19 @@ export default function Test() {
                       >
                         All my Sets
                       </button>
-                      <div className="border-t" />
+                      <FolderPicks
+                decks={decks}
+                onPick={(ids) => {
+                  handleSettingChange(() => {
+                    setSelectedAllSets(false);
+                    setSelectedDeckIds(ids);
+                    setShowDeckDropdown(false);
+                    setDeckSearch("");
+                    setShowSearchBar(false);
+                  });
+                }}
+              />
+              <div className="border-t" />
                       <div className="max-h-64 overflow-auto">
                         {decks.length === 0 ? (
                           <div className="px-3 py-4 text-sm text-slate-500 text-center">

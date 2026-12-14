@@ -1,10 +1,13 @@
 "use client";
 
+import { DEFAULT_LANG } from "@/lib/langs";
+
 import { useState, useEffect, useMemo, ChangeEvent } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { X, Plus, Upload, FileText, Check, AlertCircle } from "lucide-react";
 import { parseCSVorTSV, extractVocabCards, ParsedCard } from "@/lib/csv-parser";
 import { withBasePath } from "@/lib/basePath";
+import { AiImportPanel } from "@/components/AiImportPanel";
 
 const LANGS: { code: string; label: string; flag: string }[] = [
   { code: "es", label: "Spanish", flag: "🇪🇸" },
@@ -31,7 +34,7 @@ type Deck = {
 export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const headerLang = searchParams.get("lang") || "ar";
+  const headerLang = searchParams.get("lang") || DEFAULT_LANG;
   
   const [lang, setLang] = useState(headerLang);
   const [front, setFront] = useState("");
@@ -56,7 +59,7 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
   const [importing, setImporting] = useState(false);
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [importErr, setImportErr] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"add" | "import">("add");
+  const [activeTab, setActiveTab] = useState<"add" | "ai" | "import">("ai");
 
   // Load decks when language changes
   useEffect(() => {
@@ -96,7 +99,7 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
       setError(null);
       setImportMsg(null);
       setImportErr(null);
-      setActiveTab("add");
+      setActiveTab("ai");
       setLang(headerLang);
     }
   }, [open, headerLang]);
@@ -167,24 +170,19 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
 
   async function createDeck(name: string): Promise<string | null> {
     try {
-      const tempId = `temp_${Date.now()}`;
-      const res = await fetch(withBasePath("/api/import"), {
+      const res = await fetch(withBasePath("/api/decks"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lang,
-          deckName: name.trim(),
-          cards: [{ front: tempId, back: tempId }],
-        }),
+        body: JSON.stringify({ lang, name: name.trim() }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed to create deck");
-      
+
       const decksRes = await fetch(withBasePath(`/api/decks?lang=${lang}`));
       const decksData = await decksRes.json();
       setDecks(decksData || []);
-      
-      return data.deckId;
+
+      return data.id;
     } catch (err: any) {
       setError(err?.message || "Failed to create deck");
       return null;
@@ -306,7 +304,7 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="add-cards-title">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
@@ -314,10 +312,10 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
       />
       
       {/* Modal */}
-      <div className="relative bg-white rounded-xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+      <div className="relative bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-3xl w-full max-h-[92dvh] sm:max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b">
-          <h2 className="text-xl font-semibold text-slate-900">Add Cards</h2>
+        <div className="flex items-center justify-between px-4 py-3 sm:p-5 border-b">
+          <h2 id="add-cards-title" className="text-lg sm:text-xl font-semibold text-slate-900">Add Cards</h2>
           <button
             onClick={onClose}
             className="p-2 hover:bg-slate-100 rounded-md transition-colors"
@@ -328,7 +326,7 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
         </div>
 
         {/* Language Selector */}
-        <div className="px-6 py-3 border-b bg-slate-50 flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-3 border-b bg-slate-50 flex items-center justify-between">
           <label className="text-sm font-medium text-slate-700">
             Language
           </label>
@@ -346,32 +344,66 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b bg-white">
+        <div className="flex border-b bg-white overflow-x-auto" role="tablist">
           <button
+            role="tab"
+            aria-selected={activeTab === "ai"}
+            onClick={() => setActiveTab("ai")}
+            className={`flex-1 whitespace-nowrap px-4 sm:px-6 py-3 text-sm font-medium transition-colors border-b-2 ${
+              activeTab === "ai"
+                ? "text-slate-900 border-slate-900"
+                : "text-slate-500 border-transparent hover:text-slate-700"
+            }`}
+          >
+            From text with AI
+          </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "add"}
             onClick={() => setActiveTab("add")}
-            className={`flex-1 px-6 py-3 text-sm font-medium transition-colors border-b-2 ${
+            className={`flex-1 whitespace-nowrap px-4 sm:px-6 py-3 text-sm font-medium transition-colors border-b-2 ${
               activeTab === "add"
                 ? "text-slate-900 border-slate-900"
                 : "text-slate-500 border-transparent hover:text-slate-700"
             }`}
           >
-            Add a new card
+            One card
           </button>
           <button
+            role="tab"
+            aria-selected={activeTab === "import"}
             onClick={() => setActiveTab("import")}
-            className={`flex-1 px-6 py-3 text-sm font-medium transition-colors border-b-2 ${
+            className={`flex-1 whitespace-nowrap px-4 sm:px-6 py-3 text-sm font-medium transition-colors border-b-2 ${
               activeTab === "import"
                 ? "text-slate-900 border-slate-900"
                 : "text-slate-500 border-transparent hover:text-slate-700"
             }`}
           >
-            Import Vocabulary (Sheets / CSV)
+            Spreadsheet / CSV
           </button>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          {activeTab === "add" ? (
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+          {activeTab === "ai" ? (
+            <>
+            {importMsg && (
+              <div role="status" className="mb-4 rounded-md bg-green-50 text-green-700 p-3 text-sm font-medium">
+                {importMsg}
+              </div>
+            )}
+            <AiImportPanel
+              lang={lang}
+              onDone={(msg) => {
+                setImportMsg(msg);
+                setTimeout(() => {
+                  router.refresh();
+                  onClose();
+                }, 1500);
+              }}
+            />
+            </>
+          ) : activeTab === "add" ? (
             <form onSubmit={submit} className="grid gap-4">
               {message && (
                 <div className="rounded bg-green-50 text-green-700 px-3 py-2 text-sm">
@@ -388,7 +420,7 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
                   Term / expression
                 </label>
                 <input
-                  className="rounded-md border-slate-300 shadow-sm focus:border-slate-400 focus:ring-slate-400 text-right"
+                  className="rounded-md border-slate-300 shadow-sm focus:border-slate-400 focus:ring-slate-400 text-base sm:text-sm"
                   dir={lang === "ar" ? "rtl" : "ltr"}
                   placeholder={`e.g., ${PLACEHOLDERS[lang]?.term || PLACEHOLDERS.es.term}`}
                   value={front}
@@ -637,8 +669,8 @@ export function AddCardModal({ open, onClose }: { open: boolean; onClose: () => 
                         />
                         <div className="grid sm:grid-cols-2 gap-2 flex-1">
                           <input
-                            className="w-full text-xs font-semibold text-slate-900 bg-transparent border border-transparent hover:border-slate-300 focus:border-slate-400 focus:bg-white rounded px-2 py-1 transition text-right"
-                            dir="rtl"
+                            className="w-full text-xs font-semibold text-slate-900 bg-transparent border border-transparent hover:border-slate-300 focus:border-slate-400 focus:bg-white rounded px-2 py-1 transition"
+                            dir={lang === "ar" ? "rtl" : "ltr"}
                             value={card.front}
                             onChange={(e) => updateCardText(idx, "front", e.target.value)}
                           />

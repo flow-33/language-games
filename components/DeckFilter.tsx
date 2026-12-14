@@ -10,6 +10,7 @@ type Deck = {
   name: string;
   lang: string;
   cardCount?: number;
+  folderPath?: string | null;
 };
 
 export function DeckFilter({ decks, lang }: { decks: Deck[]; lang?: string }) {
@@ -136,15 +137,39 @@ export function DeckFilter({ decks, lang }: { decks: Deck[]; lang?: string }) {
       : `${selectedDeckNames.length} decks selected`;
 
   const filteredDecks = localDecks.filter((deck) =>
-    deck.name.toLowerCase().includes(searchQuery.toLowerCase())
+    `${deck.name} ${deck.folderPath ?? ""}`.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  // Folders: selecting one selects every deck in it and in its subfolders.
+  const folderPaths = Array.from(
+    new Set(
+      localDecks.flatMap((d) => {
+        if (!d.folderPath) return [];
+        const parts = d.folderPath.split(" / ");
+        return parts.map((_, i) => parts.slice(0, i + 1).join(" / "));
+      })
+    )
+  ).sort();
+  const decksInFolder = (path: string) =>
+    localDecks
+      .filter((d) => d.folderPath === path || d.folderPath?.startsWith(`${path} / `))
+      .map((d) => d.id);
+  function toggleFolder(path: string) {
+    const ids = decksInFolder(path);
+    const allOn = ids.every((id) => selectedDeckIds.includes(id));
+    setSelectedDeckIds((prev) =>
+      allOn ? prev.filter((id) => !ids.includes(id)) : Array.from(new Set([...prev, ...ids]))
+    );
+  }
 
   return (
     <div className="relative" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400 min-w-[210px] justify-between"
+        className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400 min-w-[210px] max-w-full justify-between"
+        aria-expanded={open}
+        aria-haspopup="dialog"
       >
         <span className="truncate">{displayText}</span>
         <span
@@ -157,7 +182,7 @@ export function DeckFilter({ decks, lang }: { decks: Deck[]; lang?: string }) {
       </button>
 
       {open && (
-        <div className="absolute z-30 mt-1.5 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="absolute z-30 mt-1.5 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white shadow-xl">
           {/* Search input */}
           <div className="p-2.5 border-b border-slate-100">
             <div className="relative">
@@ -175,6 +200,32 @@ export function DeckFilter({ decks, lang }: { decks: Deck[]; lang?: string }) {
               <div className="mt-1.5 text-xs text-red-600 px-1">{renameErr}</div>
             )}
           </div>
+
+          {folderPaths.length > 0 && !searchQuery && (
+            <div className="px-2.5 pt-2 pb-1 border-b border-slate-100">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1.5">Folders</div>
+              <div className="flex flex-wrap gap-1.5 pb-1.5">
+                {folderPaths.map((path) => {
+                  const ids = decksInFolder(path);
+                  const on = ids.length > 0 && ids.every((id) => selectedDeckIds.includes(id));
+                  return (
+                    <button
+                      key={path}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggleFolder(path)}
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium border transition-colors ${
+                        on ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      {path.split(" / ").slice(-1)[0]}
+                      <span className="opacity-60"> · {ids.length}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="max-h-72 overflow-auto p-1.5">
             {localDecks.length === 0 ? (
@@ -240,7 +291,7 @@ export function DeckFilter({ decks, lang }: { decks: Deck[]; lang?: string }) {
                 return (
                   <div
                     key={deck.id}
-                    className="group flex items-center gap-2 px-2.5 py-1.5 hover:bg-slate-50 rounded-lg"
+                    className="group flex items-center gap-2 px-2.5 py-1.5 max-md:py-2.5 hover:bg-slate-50 rounded-lg"
                   >
                     <label className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
                       <input
@@ -251,6 +302,9 @@ export function DeckFilter({ decks, lang }: { decks: Deck[]; lang?: string }) {
                       />
                       <span className="text-sm text-slate-800 truncate flex-1">
                         {deck.name}
+                        {deck.folderPath && (
+                          <span className="block text-[11px] text-slate-400 truncate">{deck.folderPath}</span>
+                        )}
                       </span>
                       {typeof deck.cardCount === "number" && (
                         <span className="text-[11px] text-slate-400 tabular-nums">
@@ -267,7 +321,7 @@ export function DeckFilter({ decks, lang }: { decks: Deck[]; lang?: string }) {
                         setEditName(deck.name);
                         setRenameErr(null);
                       }}
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 transition-opacity"
+                      className="opacity-0 max-md:opacity-100 group-hover:opacity-100 focus:opacity-100 p-1 max-md:p-2 rounded text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 transition-opacity"
                       title="Rename deck"
                     >
                       <Pencil className="w-3 h-3" />
