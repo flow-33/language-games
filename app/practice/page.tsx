@@ -7,6 +7,7 @@ import { PronunciationButton } from "@/components/PronunciationButton";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Dot } from "recharts";
 import { MotionCard } from "@/components/MotionPrimitives";
 import { withBasePath } from "@/lib/basePath";
+import { FolderPicks } from "@/components/FolderPicks";
 
 type Card = {
   id: string;
@@ -29,7 +30,7 @@ export default function Practice() {
   const [answer, setAnswer] = useState("");
   const [state, setState] = useState<"asking" | "checked" | "mc">("asking");
   const [options, setOptions] = useState<string[]>([]);
-  const [decks, setDecks] = useState<{ id: string; name: string; lang: string; cardCount: number }[]>([]);
+  const [decks, setDecks] = useState<{ id: string; name: string; lang: string; cardCount: number; folderPath?: string | null }[]>([]);
   const [selectedDeckIds, setSelectedDeckIds] = useState<string[]>([]);
   const [selectedAllSets, setSelectedAllSets] = useState<boolean>(true);
   const [deckSearch, setDeckSearch] = useState<string>("");
@@ -183,6 +184,7 @@ export default function Practice() {
         id: deck.id,
         name: deck.name,
         lang: deck.lang,
+        folderPath: deck.folderPath ?? null,
         cardCount: typeof deck.cardCount === 'number' ? deck.cardCount : (deck._count?.cards ?? 0),
       }));
       console.log("[practice] Loaded decks with counts:", filteredDecks);
@@ -976,7 +978,7 @@ export default function Practice() {
           <div className="flex flex-wrap items-center gap-2 flex-1">
             {selectedAllSets ? (
               <>
-                <span className="inline-flex items-center gap-2 rounded-full bg-slate-900 text-white px-3 py-1.5 text-sm font-medium">
+                <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-slate-900 text-white px-3 py-1.5 text-sm font-medium">
                   All my Sets
                 </span>
                 {!showSearchBar && !deckSearch && (
@@ -1087,6 +1089,18 @@ export default function Practice() {
               >
                 All my Sets
               </button>
+              <FolderPicks
+                decks={decks}
+                onPick={(ids) => {
+                  
+                    setSelectedAllSets(false);
+                    setSelectedDeckIds(ids);
+                    setShowDeckDropdown(false);
+                    setDeckSearch("");
+                    setShowSearchBar(false);
+                  
+                }}
+              />
               <div className="border-t" />
               <div className="max-h-64 overflow-auto">
                 {decks.length === 0 ? (

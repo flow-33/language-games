@@ -148,9 +148,9 @@ export function PairMatchBoard({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {/* Left column: Target language */}
-        <div className="space-y-2.5">
+        <div className="space-y-2 sm:space-y-2.5 min-w-0">
           {leftOrder.map((card) => {
             const isMatched = matchedIds.has(card.id);
             const isSelected = selectedLeftId === card.id;
@@ -172,7 +172,7 @@ export function PairMatchBoard({
                     handleLeftClick(card);
                   }
                 }}
-                className={`w-full rounded-xl px-4 py-3.5 border transition-all flex items-center justify-between gap-3 select-none ${
+                className={`w-full min-h-[52px] rounded-xl px-2 sm:px-4 py-2.5 sm:py-3.5 border transition-all flex items-center justify-between gap-1.5 sm:gap-3 select-none break-words ${
                   isMatched
                     ? "bg-emerald-50/70 border-emerald-200 text-emerald-700 opacity-60 cursor-default"
                     : isMismatch
@@ -188,7 +188,7 @@ export function PairMatchBoard({
                     e.stopPropagation();
                     speakText(card.front, card.lang);
                   }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-sky-700 hover:bg-sky-100/70 transition-colors flex-shrink-0"
+                  className="p-1 sm:p-1.5 rounded-lg text-slate-400 hover:text-sky-700 hover:bg-sky-100/70 transition-colors flex-shrink-0"
                   title="Play pronunciation"
                   aria-label={`Pronounce ${card.front}`}
                 >
@@ -196,7 +196,7 @@ export function PairMatchBoard({
                 </button>
                 <span
                   dir="auto"
-                  className={`flex-1 font-semibold leading-snug ${
+                  className={`flex-1 min-w-0 font-semibold leading-snug ${
                     card.lang === "ar" ? "text-lg" : "text-base"
                   }`}
                 >
@@ -211,7 +211,7 @@ export function PairMatchBoard({
         </div>
 
         {/* Right column: English translations */}
-        <div className="space-y-2.5">
+        <div className="space-y-2 sm:space-y-2.5 min-w-0">
           {rightOrder.map((card) => {
             const isMatched = matchedIds.has(card.id);
             const isSelected = selectedRightId === card.id;
@@ -223,7 +223,7 @@ export function PairMatchBoard({
                 type="button"
                 disabled={isMatched}
                 onClick={() => handleRightClick(card)}
-                className={`w-full text-left rounded-xl px-4 py-3.5 border transition-all flex items-center justify-between gap-3 select-none ${
+                className={`w-full min-h-[52px] text-left rounded-xl px-2.5 sm:px-4 py-2.5 sm:py-3.5 border transition-all flex items-center justify-between gap-1.5 sm:gap-3 select-none break-words ${
                   isMatched
                     ? "bg-emerald-50/70 border-emerald-200 text-emerald-700 opacity-60 cursor-default"
                     : isMismatch

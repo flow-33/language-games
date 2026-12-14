@@ -25,10 +25,10 @@ export function CardsClient({
             Vocabulary &amp; Decks
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Double-click any card to edit inline, search without tashkeel, or rename and organize decks.
+            Tap the pencil (or double-click a row) to edit. Search ignores tashkeel. Group decks into folders on the Classes page.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
           <button
             type="button"
             onClick={() => setDeckModalOpen(true)}

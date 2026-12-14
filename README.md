@@ -8,6 +8,8 @@ Multi-user language-learning flashcard, Learn mode, and spaced-repetition (SM-2)
 - **Learn Mode**: Interactive warm-up sessions using micro-batches, a pair-matching board, and flashcard triage.
 - **Practice Mode**: SM-2 spaced repetition review with AI-generated practice tests and answer appeals.
 - **Deck & Card Management**: Organize decks, edit vocabulary inline, bulk-edit cards, and filter by deck or language.
+- **Classes & Sharing**: Group decks into folders and subfolders, invite a teacher or student by email, and choose per folder whether they can view, add & edit cards, or see your progress. Teachers see only the folders shared with them, in the connection's language.
+- **Import from text with AI**: Copy a per-language prompt into any AI, paste its answer (the `LG-VOCAB v1` format: term | translation | type | pronunciation | notes | example | example translation), review, and import with part-of-speech tags.
 - **Bulk Import**: Paste directly from spreadsheets / CSV / TSV text or upload `.csv` / `.tsv` files with automatic vocabulary section filtering.
 - **Multi-User Accounts & Data Isolation**: Each user has private decks, cards, review progress, and per-user preferences.
 - **Profile Settings & Optional Egyptian Arabic TTS**: Configure your display name, default TTS source (Browser `ar-EG` TTS, Bring-Your-Own Azure Neural TTS `ar-EG-SalmaNeural`, or optional local [OmarSamir/EGTTS-V0.1](https://huggingface.co/OmarSamir/EGTTS-V0.1) GPU speech synthesis), and encrypted Azure Speech credentials from Profile Settings.

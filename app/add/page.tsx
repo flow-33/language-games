@@ -1,5 +1,7 @@
 "use client";
 
+import { DEFAULT_LANG } from "@/lib/langs";
+
 import { useState, useMemo, ChangeEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { parseCSVorTSV, extractVocabCards, ParsedCard } from "@/lib/csv-parser";
@@ -7,7 +9,7 @@ import { withBasePath } from "@/lib/basePath";
 
 export default function Add() {
   const search = useSearchParams();
-  const selectedLang = search.get("lang") || "ar";
+  const selectedLang = search.get("lang") || DEFAULT_LANG;
 
   // Add Single Card State
   const [front, setFront] = useState("");
